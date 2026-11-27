@@ -3,9 +3,8 @@ import { useState, useEffect, useMemo } from 'react';
 import { FaBook, FaSearch, FaExternalLinkAlt, FaDownload, FaSave, FaEdit, FaStar } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
+import { useSlotOptions, slotOptionLabel } from '../useSlotOptions';
 
-// Slot 10 onwards are the PBL slots; previously the dropdown stopped at Slot 9
-const DEFAULT_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 export default function FinalReports() {
   const [reports, setReports] = useState([]);
@@ -19,19 +18,7 @@ export default function FinalReports() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
-  // Slots 1–10 always listed; any other slot that has registrations is added from the DB
-  const [slotOptions, setSlotOptions] = useState(DEFAULT_SLOTS);
-
-  useEffect(() => {
-    fetch('/api/dashboard/admin/final-reports?listSlots=1')
-      .then(r => r.json())
-      .then(data => {
-        if (data.success && Array.isArray(data.slots)) {
-          setSlotOptions([...new Set([...DEFAULT_SLOTS, ...data.slots])].sort((a, b) => a - b));
-        }
-      })
-      .catch(() => {}); // keep the default list
-  }, []);
+  const slotOptions = useSlotOptions();
 
   const STATUS_OPTIONS = [
     { value: 'NOT_SUBMITTED',      label: 'Not Submitted',            color: '#475569', bg: '#f1f5f9' },
@@ -44,7 +31,11 @@ export default function FinalReports() {
     { value: 'OWN_PRINTING',       label: 'Own Printing',             color: '#0f766e', bg: '#f0fdfa' },
   ];
 
-  const isSlot1 = Number(slot) === 1;
+  const isAllSlots = slot === 'all';
+  const slotLabel = isAllSlots ? 'All Slots' : `Slot ${slot}`;
+  // Report-book marks (out of 20) apply to Slot 2 onwards; Slot 1 has none.
+  const hasReportBookMarks = (studentSlot) => Number(String(studentSlot).replace(/\D/g, '')) !== 1;
+  const showMarksColumn = isAllSlots || hasReportBookMarks(slot);
 
   const fetchReports = async (selectedSlot) => {
     setLoading(true);
@@ -114,8 +105,9 @@ export default function FinalReports() {
     }));
     const ws = XLSX.utils.json_to_sheet(exportData);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, `Slot_${slot}_Reports`);
-    XLSX.writeFile(wb, `Slot_${slot}_Final_Reports.xlsx`);
+    const fileTag = isAllSlots ? 'All_Slots' : `Slot_${slot}`;
+    XLSX.utils.book_append_sheet(wb, ws, `${fileTag}_Reports`);
+    XLSX.writeFile(wb, `${fileTag}_Final_Reports.xlsx`);
   };
 
   const handleEditClick = (r) => {
@@ -131,9 +123,11 @@ export default function FinalReports() {
     setSaving(true);
     try {
       const payload = { username, status: editStatus, adminRemarks: editRemarks };
+      const studentSlot = reports.find(r => r.username === username)?.slot ?? slot;
+      const marksAllowed = hasReportBookMarks(studentSlot);
 
       // For slot 2+, include marks if provided — but always send status too (never auto-override)
-      if (!isSlot1 && editMarks !== '') {
+      if (marksAllowed && editMarks !== '') {
         const m = Number(editMarks);
         if (isNaN(m) || m < 0 || m > 20) {
           toast.error('Report Book Marks must be between 0 and 20');
@@ -157,7 +151,7 @@ export default function FinalReports() {
           ...r,
           status: editStatus,
           adminRemarks: editRemarks,
-          reportBookMarks: (!isSlot1 && editMarks !== '') ? Number(editMarks) : r.reportBookMarks,
+          reportBookMarks: (marksAllowed && editMarks !== '') ? Number(editMarks) : r.reportBookMarks,
         } : r));
         setEditingId(null);
       } else {
@@ -195,8 +189,9 @@ export default function FinalReports() {
               onChange={(e) => setSlot(e.target.value)}
               style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: '1rem', fontWeight: 700, color: '#0f172a', cursor: 'pointer' }}
             >
+              <option value="all">All Slots</option>
               {slotOptions.map(s => (
-                <option key={s} value={s}>Slot {s}{s >= 10 ? ' (PBL)' : ''}</option>
+                <option key={s} value={s}>{slotOptionLabel(s)}</option>
               ))}
             </select>
           </div>
@@ -235,7 +230,7 @@ export default function FinalReports() {
         <div style={{ textAlign: 'center', padding: '60px 20px', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
           <FaSearch style={{ fontSize: '2.5rem', color: '#94a3b8', marginBottom: '16px' }} />
           <h3 style={{ margin: '0 0 8px 0', color: '#334155' }}>No Reports Found</h3>
-          <p style={{ margin: 0, color: '#64748b' }}>No students in Slot {slot} have submitted their final report book yet.</p>
+          <p style={{ margin: 0, color: '#64748b' }}>No students in {slotLabel} have submitted their final report book yet.</p>
         </div>
       ) : sortedAndFilteredReports.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '60px 20px', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
@@ -251,7 +246,7 @@ export default function FinalReports() {
                 <th style={{ ...TH, width: '60px', textAlign: 'center' }}>S.No</th>
                 <th style={{ ...TH, cursor: 'pointer' }} onClick={() => requestSort('name')}>Student {sortConfig.key === 'name' && (sortConfig.direction === 'asc' ? '↑' : '↓')}</th>
                 <th style={{ ...TH, cursor: 'pointer' }} onClick={() => requestSort('totalMarks')}>Daily Marks {sortConfig.key === 'totalMarks' && (sortConfig.direction === 'asc' ? '↑' : '↓')}</th>
-                {!isSlot1 && <th style={{ ...TH, cursor: 'pointer' }} onClick={() => requestSort('reportBookMarks')}>Report Book Marks<br /><span style={{ fontSize: '0.7rem', textTransform: 'none', fontWeight: 500 }}>(out of 20)</span> {sortConfig.key === 'reportBookMarks' && (sortConfig.direction === 'asc' ? '↑' : '↓')}</th>}
+                {showMarksColumn && <th style={{ ...TH, cursor: 'pointer' }} onClick={() => requestSort('reportBookMarks')}>Report Book Marks<br /><span style={{ fontSize: '0.7rem', textTransform: 'none', fontWeight: 500 }}>(out of 20)</span> {sortConfig.key === 'reportBookMarks' && (sortConfig.direction === 'asc' ? '↑' : '↓')}</th>}
                 <th style={TH}>Report Link</th>
                 <th style={TH}>UTR ID</th>
                 <th style={{ ...TH, minWidth: 320, cursor: 'pointer' }} onClick={() => requestSort('status')}>Status & Remarks {sortConfig.key === 'status' && (sortConfig.direction === 'asc' ? '↑' : '↓')}</th>
@@ -271,6 +266,11 @@ export default function FinalReports() {
                     <td style={TD}>
                       <div style={{ fontWeight: 600, color: '#0f172a' }}>{r.username}</div>
                       <div style={{ fontSize: '0.85rem', color: '#64748b' }}>{r.name}</div>
+                      {isAllSlots && (
+                        <span style={{ display: 'inline-block', marginTop: 4, padding: '1px 8px', borderRadius: 10, background: '#f1f5f9', color: '#475569', fontSize: '0.72rem', fontWeight: 600 }}>
+                          Slot {r.slot}
+                        </span>
+                      )}
                     </td>
                     <td style={TD}>
                       <span style={{ background: Number(r.totalMarks) >= 60 ? '#dcfce7' : '#fee2e2', color: Number(r.totalMarks) >= 60 ? '#166534' : '#991b1b', padding: '4px 10px', borderRadius: '12px', fontWeight: 700, fontSize: '0.85rem' }}>
@@ -279,9 +279,11 @@ export default function FinalReports() {
                     </td>
 
                     {/* Report Book Marks (slot 2+ only) */}
-                    {!isSlot1 && (
+                    {showMarksColumn && (
                       <td style={TD}>
-                        {isEditing ? (
+                        {!hasReportBookMarks(r.slot) ? (
+                          <span style={{ color: '#94a3b8', fontSize: '0.85rem' }} title="Slot 1 has no report-book marks">—</span>
+                        ) : isEditing ? (
                           <input
                             type="number"
                             min={0}
@@ -396,7 +398,7 @@ export default function FinalReports() {
             </tbody>
           </table>
           <div style={{ marginTop: '16px', fontSize: '0.9rem', color: '#64748b' }}>
-            Showing {sortedAndFilteredReports.length} report(s) for Slot {slot}.
+            Showing {sortedAndFilteredReports.length} report(s) for {slotLabel}.
           </div>
         </div>
       )}

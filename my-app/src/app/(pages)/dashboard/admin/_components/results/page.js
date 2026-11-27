@@ -3,11 +3,14 @@ import { useState, useEffect } from 'react';
 import { FaGraduationCap, FaSearch, FaDownload, FaFilter } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
+import { useSlotOptions, slotOptionLabel } from '../useSlotOptions';
 
 export default function Results() {
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [slot, setSlot] = useState('1');
+  const slotOptions = useSlotOptions();
+  const isAllSlots = slot === 'all';
   const [gradeFilter, setGradeFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -82,8 +85,9 @@ export default function Results() {
     });
     const ws = XLSX.utils.json_to_sheet(exportData);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, `Slot_${slot}_Results`);
-    XLSX.writeFile(wb, `Slot_${slot}_Results_${gradeFilter}.xlsx`);
+    const fileTag = isAllSlots ? 'All_Slots' : `Slot_${slot}`;
+    XLSX.utils.book_append_sheet(wb, ws, `${fileTag}_Results`);
+    XLSX.writeFile(wb, `${fileTag}_Results_${gradeFilter}.xlsx`);
   };
 
   return (
@@ -114,8 +118,9 @@ export default function Results() {
               onChange={(e) => setSlot(e.target.value)}
               style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: '1rem', fontWeight: 700, color: '#0f172a', cursor: 'pointer' }}
             >
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(s => (
-                <option key={s} value={s}>{s}</option>
+              <option value="all">All Slots</option>
+              {slotOptions.map(s => (
+                <option key={s} value={s}>{slotOptionLabel(s)}</option>
               ))}
             </select>
           </div>
@@ -200,6 +205,7 @@ export default function Results() {
                       <div style={{ fontSize: '0.9rem', color: '#64748b', marginTop: '4px' }}>{r.name}</div>
                       <div style={{ fontSize: '0.85rem', color: '#475569', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                         <span style={{ background: '#e2e8f0', padding: '2px 6px', borderRadius: '4px' }}>{r.branch || 'No Dept'}</span>
+                        {isAllSlots && <span style={{ background: '#f1f5f9', padding: '2px 6px', borderRadius: '4px' }}>Slot {r.slot}</span>}
                       </div>
                     </td>
                     

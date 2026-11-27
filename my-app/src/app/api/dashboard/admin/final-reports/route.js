@@ -17,23 +17,12 @@ export async function GET(request) {
 
     const { searchParams } = new URL(request.url);
 
-    // ?listSlots=1 → every slot that has registered students (so new slots such as
-    // Slot 10 / PBL appear in the admin dropdown without code changes)
-    if (searchParams.get('listSlots')) {
-      const [slotRows] = await db.execute(
-        `SELECT DISTINCT slot FROM registrations WHERE slot IS NOT NULL AND slot <> '' ORDER BY CAST(slot AS UNSIGNED)`
-      );
-      const slots = slotRows
-        .map((r) => parseInt(String(r.slot).replace(/\D/g, ''), 10))
-        .filter((n) => Number.isInteger(n) && n > 0);
-      return NextResponse.json({ success: true, slots: [...new Set(slots)] });
-    }
-
     const slot = searchParams.get('slot');
 
     if (!slot) {
       return NextResponse.json({ success: false, error: 'Slot is required' }, { status: 400 });
     }
+    const allSlots = slot === 'all';
 
     // Ensure reportBookMarks column exists before querying
     try {
@@ -46,9 +35,9 @@ export async function GET(request) {
        FROM registrations r
        LEFT JOIN reportBooks rb ON r.username = rb.username
        LEFT JOIN dailyMarks dm ON r.username = dm.username
-       WHERE r.slot = ?
-       ORDER BY rb.updatedAt DESC`,
-      [slot]
+       ${allSlots ? '' : 'WHERE r.slot = ?'}
+       ORDER BY ${allSlots ? 'CAST(r.slot AS UNSIGNED), ' : ''}rb.updatedAt DESC`,
+      allSlots ? [] : [slot]
     );
 
     return NextResponse.json({ success: true, reports: rows });

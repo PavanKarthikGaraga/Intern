@@ -34,9 +34,9 @@ export async function GET(request) {
        FROM registrations r
        LEFT JOIN dailyMarks dm ON r.username = dm.username
        LEFT JOIN reportBooks rb ON r.username = rb.username
-       WHERE r.slot = ?
+       ${slot === 'all' ? '' : 'WHERE r.slot = ?'}
        ORDER BY totalMarks DESC, r.username ASC`,
-      [slot]
+      slot === 'all' ? [] : [slot]
     );
 
     return NextResponse.json({ success: true, results: rows });
