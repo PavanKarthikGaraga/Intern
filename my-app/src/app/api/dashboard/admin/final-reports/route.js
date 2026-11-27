@@ -16,6 +16,19 @@ export async function GET(request) {
     }
 
     const { searchParams } = new URL(request.url);
+
+    // ?listSlots=1 → every slot that has registered students (so new slots such as
+    // Slot 10 / PBL appear in the admin dropdown without code changes)
+    if (searchParams.get('listSlots')) {
+      const [slotRows] = await db.execute(
+        `SELECT DISTINCT slot FROM registrations WHERE slot IS NOT NULL AND slot <> '' ORDER BY CAST(slot AS UNSIGNED)`
+      );
+      const slots = slotRows
+        .map((r) => parseInt(String(r.slot).replace(/\D/g, ''), 10))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      return NextResponse.json({ success: true, slots: [...new Set(slots)] });
+    }
+
     const slot = searchParams.get('slot');
 
     if (!slot) {

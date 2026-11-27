@@ -4,6 +4,9 @@ import { FaBook, FaSearch, FaExternalLinkAlt, FaDownload, FaSave, FaEdit, FaStar
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
 
+// Slot 10 onwards are the PBL slots; previously the dropdown stopped at Slot 9
+const DEFAULT_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
 export default function FinalReports() {
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -16,6 +19,19 @@ export default function FinalReports() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
+  // Slots 1–10 always listed; any other slot that has registrations is added from the DB
+  const [slotOptions, setSlotOptions] = useState(DEFAULT_SLOTS);
+
+  useEffect(() => {
+    fetch('/api/dashboard/admin/final-reports?listSlots=1')
+      .then(r => r.json())
+      .then(data => {
+        if (data.success && Array.isArray(data.slots)) {
+          setSlotOptions([...new Set([...DEFAULT_SLOTS, ...data.slots])].sort((a, b) => a - b));
+        }
+      })
+      .catch(() => {}); // keep the default list
+  }, []);
 
   const STATUS_OPTIONS = [
     { value: 'NOT_SUBMITTED',      label: 'Not Submitted',            color: '#475569', bg: '#f1f5f9' },
@@ -179,8 +195,8 @@ export default function FinalReports() {
               onChange={(e) => setSlot(e.target.value)}
               style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: '1rem', fontWeight: 700, color: '#0f172a', cursor: 'pointer' }}
             >
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(s => (
-                <option key={s} value={s}>Slot {s}</option>
+              {slotOptions.map(s => (
+                <option key={s} value={s}>Slot {s}{s >= 10 ? ' (PBL)' : ''}</option>
               ))}
             </select>
           </div>
